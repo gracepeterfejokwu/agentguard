@@ -23,9 +23,15 @@ The goal is to explore how financial permissions for AI agents can be made trans
 3. The contract stores the owner, agent, spending limit, cumulative recorded spending, and enabled status.
 4. The dashboard reads and displays the contract configuration.
 
-## Deployed contract
+## Live Demo
+
+Try AGENTGUARD here:
+
+[Launch AGENTGUARD](https://agentguard-iota-lac.vercel.app/)
 
 **Network:** Stellar Testnet
+
+## Deployed contract
 
 **Contract ID:**
 
