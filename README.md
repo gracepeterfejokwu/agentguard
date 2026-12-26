@@ -45,6 +45,40 @@ The goal is to explore how financial permissions for AI agents can be made trans
 
 The contract's on-chain configuration was read back after registration to verify these values.
 
+## Project structure
+
+```text
+agentguard/
+├── contracts/
+│   ├── Cargo.toml
+│   ├── Cargo.lock
+│   ├── README.md
+│   └── contracts/
+│       └── agentguard/
+│           ├── Cargo.toml
+│           ├── Makefile
+│           └── src/
+│               ├── lib.rs
+│               └── test.rs
+├── frontend/
+│   ├── public/
+│   │   ├── agentguard-dashboard.png
+│   │   └── agentguard-activity.png
+│   ├── src/
+│   │   ├── services/
+│   │   │   ├── registerAgent.js
+│   │   │   ├── stellar.js
+│   │   │   └── wallet.js
+│   │   ├── App.jsx
+│   │   ├── App.css
+│   │   ├── index.css
+│   │   └── main.jsx
+│   ├── index.html
+│   ├── package.json
+│   └── vite.config.js
+└── README.md
+```
+
 ## Technology stack
 
 - **Stellar Soroban** — smart contract platform
