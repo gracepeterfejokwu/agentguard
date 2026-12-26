@@ -8,13 +8,17 @@ The goal is to explore how financial permissions for AI agents can be made trans
 
 ## Screenshots
 
-### Dashboard
+### Overview
 
-![AGENTGUARD dashboard](frontend/public/agentguard-dashboard.png)
+![AGENTGUARD overview](frontend/public/agentguard-overview.png)
 
 ### Activity
 
 ![AGENTGUARD activity](frontend/public/agentguard-activity.png)
+
+### Settings
+
+![AGENTGUARD settings](frontend/public/agentguard-settings.png)
 
 ## How it works
 
@@ -45,7 +49,7 @@ Try AGENTGUARD here:
 |---|---|
 | Owner | Varial wallet |
 | Agent | Registered agent wallet |
-| Spending limit | 500 XLM |
+| Spending limit | 501 XLM |
 | Recorded spending at registration | 0 XLM |
 | Permission status | Enabled |
 
@@ -158,7 +162,7 @@ AGENTGUARD is an experimental hackathon prototype, not a production financial se
 - The contract records authorized spending; it does not itself transfer XLM or other tokens.
 - The spending limit does not automatically prevent unrelated payments made outside the contract.
 - `authorize_spend` requires authorization from the registered agent address.
-- The current dashboard supports wallet connection, registration, and reading the registered configuration. Not every contract management function is exposed as a frontend control yet.
+- The dashboard supports wallet connection, registration, spending-limit updates, agent enable/disable controls, and reading the registered configuration.
 - Activity currently displays aggregate recorded spending rather than a detailed history of individual payments.
 - The contract has not undergone a security audit.
 
