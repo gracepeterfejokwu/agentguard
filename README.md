@@ -72,10 +72,12 @@ agentguard/
 │               └── test.rs
 ├── frontend/
 │   ├── public/
-│   │   ├── agentguard-dashboard.png
-│   │   └── agentguard-activity.png
+│   │   ├── agentguard-overview.png
+│   │   ├── agentguard-activity.png
+│   │   └── agentguard-settings.png
 │   ├── src/
 │   │   ├── services/
+│   │   │   ├── manageAgent.js
 │   │   │   ├── registerAgent.js
 │   │   │   ├── stellar.js
 │   │   │   └── wallet.js
