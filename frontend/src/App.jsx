@@ -1,67 +1,87 @@
 
-import { useEffect, useState } from 'react';
-import { getAgentConfig } from './services/stellar.js';
+import { useCallback, useEffect, useState } from "react";
+
+import { getAgentConfig } from "./services/stellar.js";
+
 import {
   connectWallet,
   getWalletNetwork,
   disconnectWallet,
-} from './services/wallet.js';
-import { registerAgent } from './services/registerAgent.js';
-import './App.css';
+} from "./services/wallet.js";
 
-const STROOPS_PER_XLM = 10000000n;
+import { registerAgent } from "./services/registerAgent.js";
+
+import {
+  updateAgentLimit,
+  setAgentEnabled,
+} from "./services/manageAgent.js";
+
+import "./App.css";
+
+const STROOPS_PER_XLM = 10_000_000n;
 
 const CONTRACT_ID =
-  'CDGCFG5ZS7LCT7XSMZI53355UCNI4VBP6WVPHNA2QQMKS3ZRFTMMDI3';
+  "CDGCFG5ZS7LCT7XSMZI53355UCNI4VBP6WVPHNA2QQMKS3ZRFTMMDI3Y";
 
-const NEW_CONTRACT_ID =
-  'CDGCFG5ZS7LCT7XSMZI53355UCNI4VBP6WVPHNA2QQMKS3ZRFTMMDI3';
+function formatXLM(value) {
+  const amount = Number(BigInt(value ?? 0)) / Number(STROOPS_PER_XLM);
 
-function formatXlm(stroops) {
-  if (stroops === null || stroops === undefined) return '—';
-
-  const value = BigInt(stroops);
-  const whole = value / STROOPS_PER_XLM;
-  const fraction = (value % STROOPS_PER_XLM)
-    .toString()
-    .padStart(7, '0')
-    .replace(/0+$/, '');
-
-  return fraction ? `${whole}.${fraction}` : whole.toString();
+  return amount.toLocaleString("en-US", {
+    maximumFractionDigits: 7,
+  });
 }
 
-function App() {
+function shortenAddress(address) {
+  if (!address) return "Not available";
+  return `${address.slice(0, 8)}...${address.slice(-8)}`;
+}
+
+export default function App() {
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
-  const [walletAddress, setWalletAddress] = useState('');
-  const [walletNetwork, setWalletNetwork] = useState('');
+  const [walletAddress, setWalletAddress] = useState("");
+  const [walletNetwork, setWalletNetwork] = useState("");
   const [walletLoading, setWalletLoading] = useState(false);
-  const [walletError, setWalletError] = useState('');
+  const [walletError, setWalletError] = useState("");
 
   const [registrationLoading, setRegistrationLoading] = useState(false);
-  const [registrationMessage, setRegistrationMessage] = useState('');
-  const [registrationError, setRegistrationError] = useState('');
+  const [registrationMessage, setRegistrationMessage] = useState("");
+  const [registrationError, setRegistrationError] = useState("");
 
-  async function loadAgentConfig() {
+  const [managementLoading, setManagementLoading] = useState(false);
+  const [managementMessage, setManagementMessage] = useState("");
+  const [managementError, setManagementError] = useState("");
+  const [newLimit, setNewLimit] = useState("");
+
+  const [activeSection, setActiveSection] = useState("overview");
+
+  const isOwner = Boolean(walletAddress && config?.owner === walletAddress);
+  const isTestnet = String(walletNetwork).toLowerCase().includes("testnet");
+
+  const loadAgentConfig = useCallback(async () => {
     setLoading(true);
-    setError('');
+    setError("");
 
     try {
       const result = await getAgentConfig();
       setConfig(result);
     } catch (err) {
-      console.error('Could not load AGENTGUARD contract:', err);
-      setError(err.message || 'Could not connect to Stellar Testnet.');
+      console.error(err);
+      setError(err.message || "Could not load contract configuration.");
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
-  async function handleConnectWallet() {
+  useEffect(() => {
+    loadAgentConfig();
+  }, [loadAgentConfig]);
+
+  async function handleConnect() {
     setWalletLoading(true);
-    setWalletError('');
+    setWalletError("");
 
     try {
       const address = await connectWallet();
@@ -69,105 +89,168 @@ function App() {
 
       setWalletAddress(address);
       setWalletNetwork(network);
-
-      console.log('Varial wallet connected:', address);
-      console.log('Wallet network:', network);
     } catch (err) {
-      console.error('Varial connection failed:', err);
-      setWalletError(err.message || 'Wallet connection failed.');
+      setWalletError(err.message || "Wallet connection failed.");
     } finally {
       setWalletLoading(false);
     }
   }
 
-  async function handleDisconnectWallet() {
-    setWalletError('');
-    setRegistrationError('');
-    setRegistrationMessage('');
+  async function handleDisconnect() {
+    setWalletLoading(true);
+    setWalletError("");
 
     try {
       await disconnectWallet();
-      setWalletAddress('');
-      setWalletNetwork('');
+      setWalletAddress("");
+      setWalletNetwork("");
     } catch (err) {
-      console.error('Wallet disconnect failed:', err);
-      setWalletError(err.message || 'Could not disconnect wallet.');
+      setWalletError(err.message || "Wallet disconnection failed.");
+    } finally {
+      setWalletLoading(false);
     }
   }
 
-  async function handleRegisterAgent() {
+  async function handleRegister() {
     setRegistrationLoading(true);
-    setRegistrationMessage('');
-    setRegistrationError('');
+    setRegistrationMessage("");
+    setRegistrationError("");
 
     try {
-      if (!walletAddress) {
-        throw new Error('Connect your Varial wallet first.');
+      if (!isOwner) {
+        throw new Error("Connect the registered owner wallet first.");
       }
 
       if (!isTestnet) {
-        throw new Error('Switch your wallet to Stellar Testnet.');
+        throw new Error("Switch your wallet to Stellar Testnet.");
       }
 
       await registerAgent();
-
-      setRegistrationMessage(
-        'Registration transaction submitted. Verify the result on Stellar Testnet before relying on this configuration.'
-      );
-
+      setRegistrationMessage("Registration verified on-chain.");
       await loadAgentConfig();
     } catch (err) {
-      console.error('Agent registration failed:', err);
-      setRegistrationError(
-        err.message || 'Agent registration failed.'
-      );
+      setRegistrationError(err.message || "Registration failed.");
     } finally {
       setRegistrationLoading(false);
     }
   }
 
-  useEffect(() => {
-    loadAgentConfig();
-  }, []);
+  async function handleUpdateLimit(event) {
+    event.preventDefault();
 
-  const limit = config
-    ? Number(config.spending_limit) / Number(STROOPS_PER_XLM)
+    setManagementLoading(true);
+    setManagementMessage("");
+    setManagementError("");
+
+    try {
+      if (!isOwner) {
+        throw new Error("Connect the registered owner wallet first.");
+      }
+
+      if (!isTestnet) {
+        throw new Error("Switch to Stellar Testnet.");
+      }
+
+      const value = newLimit.trim();
+
+      if (!/^\d+(\.\d{1,7})?$/.test(value)) {
+        throw new Error("Enter a valid XLM amount with up to 7 decimal places.");
+      }
+
+      const [whole, fraction = ""] = value.split(".");
+      const stroops =
+        BigInt(whole) * STROOPS_PER_XLM +
+        BigInt(fraction.padEnd(7, "0"));
+
+      if (stroops <= 0n) {
+        throw new Error("The limit must be greater than zero.");
+      }
+
+      if (stroops < BigInt(config.total_spent)) {
+        throw new Error("The limit cannot be lower than recorded spending.");
+      }
+
+      await updateAgentLimit(stroops);
+
+      setNewLimit("");
+      setManagementMessage("Spending limit updated and verified on-chain.");
+      await loadAgentConfig();
+    } catch (err) {
+      console.error(err);
+      setManagementError(err.message || "Could not update spending limit.");
+    } finally {
+      setManagementLoading(false);
+    }
+  }
+
+  async function handleToggleAgent() {
+    setManagementLoading(true);
+    setManagementMessage("");
+    setManagementError("");
+
+    try {
+      if (!isOwner) {
+        throw new Error("Connect the registered owner wallet first.");
+      }
+
+      if (!isTestnet) {
+        throw new Error("Switch to Stellar Testnet.");
+      }
+
+      const nextEnabled = !config.enabled;
+
+      await setAgentEnabled(nextEnabled);
+
+      setManagementMessage(
+        nextEnabled ? "Agent enabled on-chain." : "Agent disabled on-chain."
+      );
+
+      await loadAgentConfig();
+    } catch (err) {
+      console.error(err);
+      setManagementError(err.message || "Could not change agent permission.");
+    } finally {
+      setManagementLoading(false);
+    }
+  }
+
+  const spent = config ? BigInt(config.total_spent) : 0n;
+  const limit = config ? BigInt(config.spending_limit) : 0n;
+  const remaining = limit > spent ? limit - spent : 0n;
+
+  const usage = limit > 0n
+    ? Math.min(100, Number((spent * 10000n) / limit) / 100)
     : 0;
-
-  const spent = config
-    ? Number(config.total_spent) / Number(STROOPS_PER_XLM)
-    : 0;
-
-  const percentage = limit > 0
-    ? Math.min((spent / limit) * 100, 100)
-    : 0;
-
-  const isTestnet = String(walletNetwork).toLowerCase().includes('test');
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-icon">A</div>
-          <span>AGENTGUARD</span>
+          AGENTGUARD
         </div>
 
-        <div className="nav-label">WORKSPACE</div>
+        <p className="nav-label">WORKSPACE</p>
 
         <nav>
-          <a className="nav-item active" href="#overview">
-            ▦ <span>Overview</span>
-          </a>
-          <a className="nav-item" href="#activity">
-            ◷ <span>Activity</span>
-          </a>
-          <a className="nav-item" href="#settings">
-            ⚙ <span>Settings</span>
-          </a>
+          {[
+            ["overview", "▦", "Overview"],
+            ["activity", "◷", "Activity"],
+            ["settings", "⚙", "Settings"],
+          ].map(([section, icon, label]) => (
+            <button
+              key={section}
+              className={`nav-item ${activeSection === section ? "active" : ""}`}
+              onClick={() => setActiveSection(section)}
+            >
+              <span>{icon}</span>
+              {label}
+            </button>
+          ))}
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="network-dot" />
+          <span className="network-dot" />
           <div>
             <strong>Stellar Testnet</strong>
             <small>Development network</small>
@@ -175,336 +258,341 @@ function App() {
         </div>
       </aside>
 
-      <main className="main-content" id="overview">
+      <main className="main-content">
         <header className="topbar">
           <div>
-            <div className="eyebrow">CONTROL CENTER</div>
-            <h1>Agent Overview</h1>
+            <p className="eyebrow">CONTROL CENTER</p>
+            <h1>
+              {activeSection === "overview"
+                ? "Agent Overview"
+                : activeSection === "settings"
+                  ? "Agent Settings"
+                  : "Activity"}
+            </h1>
             <p>Manage your AI agent's financial permissions.</p>
           </div>
 
           <div className="network-badge">
-            <span /> Stellar Testnet
+            <span />
+            Stellar Testnet
           </div>
         </header>
 
-        {/* VARIAL WALLET */}
-        <section className="panel" style={{ marginBottom: '24px' }}>
+        {activeSection === "overview" && (
+          <section className="welcome-card">
+            <div>
+              <span className="welcome-tag">YOUR FINANCIAL CONTROL LAYER</span>
+              <h2>Your agent. Your rules.</h2>
+              <p>Set spending boundaries and monitor your AI agent's permissions.</p>
+            </div>
+            <div className="shield-art">⬡</div>
+          </section>
+        )}
+
+        <section className="panel wallet-panel">
           <div className="panel-heading">
             <div>
               <h3>Varial Wallet</h3>
               <p>Connect your Stellar wallet to AGENTGUARD</p>
             </div>
-
-            <span className="activity-count">
-              {walletAddress ? 'Connected' : 'Not connected'}
+            <span className="demo-label">
+              {walletAddress ? "Connected" : "Not connected"}
             </span>
           </div>
 
           {walletAddress ? (
-            <div className="limit-form">
-              <label>Wallet address</label>
-              <small style={{ overflowWrap: 'anywhere' }}>
-                {walletAddress}
-              </small>
-
-              <label>Wallet network</label>
-              <small>{walletNetwork || 'Unknown'}</small>
-
-              <p>
-                {isTestnet
-                  ? 'Your wallet is connected to Testnet.'
-                  : 'Warning: Your wallet does not appear to be on Testnet. Switch networks before using AGENTGUARD.'}
-              </p>
+            <>
+              <div className="details-list">
+                <div>
+                  <span>Wallet address</span>
+                  <strong>{walletAddress}</strong>
+                </div>
+                <div>
+                  <span>Wallet network</span>
+                  <strong>{walletNetwork}</strong>
+                </div>
+              </div>
 
               <button
                 className="secondary-button"
-                type="button"
-                onClick={handleDisconnectWallet}
+                onClick={handleDisconnect}
+                disabled={walletLoading}
               >
-                Disconnect wallet
+                {walletLoading ? "Please wait..." : "Disconnect wallet"}
               </button>
-
-              <div style={{ marginTop: '20px' }}>
-                <h3>New Agent Registration</h3>
-                <p>
-                  Register your Varial wallet as owner of the new
-                  AGENTGUARD contract, with a 500 XLM spending limit.
-                </p>
-
-                <small style={{ overflowWrap: 'anywhere' }}>
-                  New contract: {NEW_CONTRACT_ID}
-                </small>
-
-                <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={handleRegisterAgent}
-                  disabled={
-                    registrationLoading ||
-                    !isTestnet ||
-                    walletAddress !==
-                      'GB64MP5XOTKGFXQUGWKQUMIEIBDTWILHVYMQ6QPOJIN6VDNUUM77TXYI'
-                  }
-                >
-                  {registrationLoading
-                    ? 'Registering...'
-                    : 'Register agent on new contract'}
-                </button>
-
-                {registrationMessage && (
-                  <div className="feedback-message" role="status">
-                    {registrationMessage}
-                  </div>
-                )}
-
-                {registrationError && (
-                  <div className="feedback-message" role="alert">
-                    {registrationError}
-                  </div>
-                )}
-              </div>
-            </div>
+            </>
           ) : (
             <button
-              className="secondary-button"
-              type="button"
-              onClick={handleConnectWallet}
+              className="primary-button"
+              onClick={handleConnect}
               disabled={walletLoading}
             >
-              {walletLoading ? 'Connecting...' : 'Connect Varial'}
+              {walletLoading ? "Connecting..." : "Connect Varial wallet"}
             </button>
           )}
 
-          {walletError && (
-            <div className="feedback-message" role="alert">
-              {walletError}
-            </div>
+          {walletError && <p className="feedback-message error-message">{walletError}</p>}
+
+          {walletAddress && (
+            <p className="feedback-message">
+              {isOwner
+                ? "Your wallet is the registered contract owner."
+                : "This wallet is not the registered contract owner."}
+              {" "}
+              {isTestnet ? "Connected to Testnet." : "Switch to Testnet."}
+            </p>
           )}
         </section>
 
-        <section className="welcome-card">
-          <div>
-            <div className="welcome-tag">
-              YOUR FINANCIAL CONTROL LAYER
-            </div>
-            <h2>Your agent. Your rules.</h2>
-            <p>
-              Set spending boundaries and monitor your AI agent's permissions.
-            </p>
-          </div>
-
-          <div className="shield-art">⬡</div>
-        </section>
-
-        <section className="section-heading">
-          <div>
-            <h2>Financial overview</h2>
-            <p>Live configuration from your deployed Soroban contract</p>
-          </div>
-
-          <span className="demo-label">
-            {loading
-              ? 'LOADING'
-              : error
-                ? 'CONNECTION ERROR'
-                : 'LIVE ON-CHAIN DATA'}
-          </span>
-        </section>
+        {loading && <section className="panel">Loading on-chain data...</section>}
 
         {error && (
-          <div className="feedback-message" role="alert">
-            {error}
-
-            <button
-              className="secondary-button"
-              onClick={loadAgentConfig}
-              type="button"
-            >
-              Try again
+          <section className="panel">
+            <p className="feedback-message error-message">{error}</p>
+            <button className="secondary-button" onClick={loadAgentConfig}>
+              Retry
             </button>
-          </div>
+          </section>
         )}
 
-        <section className="stats-grid">
-          <div className="stat-card">
-            <span className="stat-label">TOTAL SPENDING LIMIT</span>
+        {!loading && !error && !config && (
+          <section className="panel">
+            <h3>New Agent Registration</h3>
+            <p>Register an agent configuration on the deployed contract.</p>
+            <button
+              className="primary-button"
+              onClick={handleRegister}
+              disabled={registrationLoading || !isOwner || !isTestnet}
+            >
+              {registrationLoading ? "Registering..." : "Register agent"}
+            </button>
+            {registrationMessage && <p className="feedback-message">{registrationMessage}</p>}
+            {registrationError && <p className="feedback-message error-message">{registrationError}</p>}
+          </section>
+        )}
 
-            <strong>
-              {loading ? '—' : formatXlm(config.spending_limit)}
-              <small> XLM</small>
-            </strong>
-
-            <span className="stat-note">
-              On-chain maximum spending allowance
-            </span>
-          </div>
-
-          <div className="stat-card">
-            <span className="stat-label">TOTAL SPENT</span>
-
-            <strong>
-              {loading ? '—' : formatXlm(config.total_spent)}
-              <small> XLM</small>
-            </strong>
-
-            <span className="stat-note">
-              Cumulative amount recorded by contract
-            </span>
-          </div>
-
-          <div className="stat-card">
-            <span className="stat-label">REMAINING ALLOWANCE</span>
-
-            <strong>
-              {loading
-                ? '—'
-                : formatXlm(
-                    BigInt(config.spending_limit) -
-                    BigInt(config.total_spent)
-                  )}
-              <small> XLM</small>
-            </strong>
-
-            <span className="stat-note">
-              Available within the configured limit
-            </span>
-          </div>
-        </section>
-
-        <section className="content-grid">
-          <div className="panel spending-panel">
-            <div className="panel-heading">
-              <div>
-                <h3>Spending usage</h3>
-                <p>On-chain allowance consumption</p>
+        {!loading && !error && config && activeSection === "overview" && (
+          <>
+            <section>
+              <div className="section-heading">
+                <div>
+                  <h2>Financial overview</h2>
+                  <p>Live configuration from your deployed Soroban contract</p>
+                </div>
+                <span className="demo-label">LIVE ON-CHAIN DATA</span>
               </div>
 
-              <span className="usage-percent">
-                {loading ? '—' : `${percentage.toFixed(1)}%`}
-              </span>
+              <div className="stats-grid">
+                <article className="stat-card">
+                  <span className="stat-label">TOTAL SPENDING LIMIT</span>
+                  <strong>{formatXLM(config.spending_limit)} <small>XLM</small></strong>
+                  <span className="stat-note">On-chain maximum spending allowance</span>
+                </article>
+
+                <article className="stat-card">
+                  <span className="stat-label">TOTAL SPENT</span>
+                  <strong>{formatXLM(config.total_spent)} <small>XLM</small></strong>
+                  <span className="stat-note">Cumulative amount recorded by contract</span>
+                </article>
+
+                <article className="stat-card">
+                  <span className="stat-label">REMAINING ALLOWANCE</span>
+                  <strong>{formatXLM(remaining)} <small>XLM</small></strong>
+                  <span className="stat-note">Limit minus recorded spending</span>
+                </article>
+              </div>
+            </section>
+
+            <div className="content-grid">
+              <section className="panel">
+                <div className="panel-heading">
+                  <div>
+                    <h3>Spending usage</h3>
+                    <p>On-chain allowance consumption</p>
+                  </div>
+                  <span className="usage-percent">{usage.toFixed(1)}%</span>
+                </div>
+
+                <div className="progress-track">
+                  <div className="progress-fill" style={{ width: `${usage}%` }} />
+                </div>
+
+                <div className="progress-labels">
+                  <span>{formatXLM(spent)} XLM used</span>
+                  <span>{formatXLM(limit)} XLM limit</span>
+                </div>
+              </section>
+
+              <section className="panel">
+                <div className="panel-heading">
+                  <div>
+                    <h3>AI Agent Permission</h3>
+                    <p>The contract's current permission state</p>
+                  </div>
+                  <span className={`status ${config.enabled ? "approved" : "rejected"}`}>
+                    {config.enabled ? "Enabled" : "Disabled"}
+                  </span>
+                </div>
+
+                <div className="agent-control">
+                  <div>
+                    <strong>Agent access</strong>
+                    <p>{config.enabled ? "Spending requests are permitted by the contract." : "Spending requests are disabled."}</p>
+                  </div>
+                </div>
+              </section>
             </div>
 
-            <div className="progress-track">
-              <div
-                className="progress-fill"
-                style={{
-                  width: `${loading ? 0 : percentage}%`,
-                }}
-              />
-            </div>
-
-            <div className="progress-labels">
-              <span>
-                {loading ? '—' : formatXlm(config.total_spent)} XLM used
-              </span>
-
-              <span>
-                {loading ? '—' : formatXlm(config.spending_limit)} XLM limit
-              </span>
-            </div>
-
-            <div className="agent-control">
-              <div>
-                <strong>AI Agent Permission</strong>
-
-                <p>
-                  {loading
-                    ? 'Loading permission status...'
-                    : config.enabled
-                      ? 'The contract currently allows spending requests.'
-                      : 'The contract currently blocks spending requests.'}
-                </p>
+            <section className="panel activity-panel">
+              <div className="section-heading">
+                <div>
+                  <h2>Contract details</h2>
+                  <p>Currently displayed contract configuration</p>
+                </div>
+                <span className="settings-icon">⚙</span>
               </div>
 
-              <span
-                className={`status ${
-                  config?.enabled ? 'approved' : 'rejected'
-                }`}
-              >
-                {loading
-                  ? 'Loading'
-                  : config.enabled
-                    ? 'Enabled'
-                    : 'Disabled'}
-              </span>
-            </div>
-          </div>
-
-          <div className="panel settings-panel" id="settings">
-            <div className="panel-heading">
-              <div>
-                <h3>Contract details</h3>
-                <p>Currently displayed contract configuration</p>
+              <div className="details-list">
+                <div>
+                  <span>Contract ID</span>
+                  <strong>{CONTRACT_ID}</strong>
+                </div>
+                <div>
+                  <span>Owner address</span>
+                  <strong>{config.owner}</strong>
+                </div>
+                <div>
+                  <span>Agent address</span>
+                  <strong>{config.agent}</strong>
+                </div>
               </div>
 
-              <span className="settings-icon">⚙</span>
-            </div>
+              <button className="secondary-button" onClick={loadAgentConfig}>
+                Refresh on-chain data
+              </button>
+            </section>
+          </>
+        )}
 
-            {loading ? (
-              <p>Loading contract details...</p>
-            ) : config ? (
-              <div className="limit-form">
-                <label>Contract ID</label>
-                <small style={{ overflowWrap: 'anywhere' }}>
-                  {CONTRACT_ID}
-                </small>
+        {!loading && !error && config && activeSection === "settings" && (
+          <>
+            <section className="panel">
+              <div className="section-heading">
+                <div>
+                  <h2>Spending limit</h2>
+                  <p>Update the maximum cumulative amount recorded by the contract.</p>
+                </div>
+                <span className="settings-icon">⚙</span>
+              </div>
 
-                <label>Owner address</label>
-                <small style={{ overflowWrap: 'anywhere' }}>
-                  {config.owner}
-                </small>
-
-                <label>Agent address</label>
-                <small style={{ overflowWrap: 'anywhere' }}>
-                  {config.agent}
-                </small>
+              <form className="limit-form" onSubmit={handleUpdateLimit}>
+                <label htmlFor="new-limit">New spending limit (XLM)</label>
+                <input
+                  id="new-limit"
+                  type="number"
+                  min="0"
+                  step="0.0000001"
+                  placeholder="For example, 501"
+                  value={newLimit}
+                  onChange={(event) => setNewLimit(event.target.value)}
+                  disabled={managementLoading}
+                />
 
                 <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={loadAgentConfig}
+                  className="primary-button"
+                  type="submit"
+                  disabled={managementLoading || !isOwner || !isTestnet || !newLimit.trim()}
                 >
-                  Refresh on-chain data
+                  {managementLoading ? "Processing..." : "Update spending limit"}
+                </button>
+              </form>
+            </section>
+
+            <section className="panel">
+              <div className="panel-heading">
+                <div>
+                  <h3>AI Agent Permission</h3>
+                  <p>Enable or disable the contract's authorization check.</p>
+                </div>
+                <span className={`status ${config.enabled ? "approved" : "rejected"}`}>
+                  {config.enabled ? "Enabled" : "Disabled"}
+                </span>
+              </div>
+
+              <div className="agent-control">
+                <div>
+                  <strong>Agent permission</strong>
+                  <p>Current status: {config.enabled ? "Enabled" : "Disabled"}</p>
+                </div>
+
+                <button
+                  className={config.enabled ? "secondary-button" : "primary-button"}
+                  onClick={handleToggleAgent}
+                  disabled={managementLoading || !isOwner || !isTestnet}
+                >
+                  {managementLoading
+                    ? "Processing..."
+                    : config.enabled
+                      ? "Disable agent"
+                      : "Enable agent"}
                 </button>
               </div>
-            ) : (
-              <p>Contract details are unavailable.</p>
+            </section>
+
+            {!isOwner && (
+              <p className="feedback-message">
+                Connect the registered owner wallet to manage these settings.
+              </p>
             )}
-          </div>
-        </section>
 
-        <section className="panel activity-panel" id="activity">
-          <div className="panel-heading">
-            <div>
-              <h3>Activity</h3>
-              <p>On-chain spending information</p>
+            {isOwner && !isTestnet && (
+              <p className="feedback-message error-message">
+                Switch your wallet to Stellar Testnet before making changes.
+              </p>
+            )}
+
+            {managementMessage && (
+              <p className="feedback-message">{managementMessage}</p>
+            )}
+
+            {managementError && (
+              <p className="feedback-message error-message">{managementError}</p>
+            )}
+          </>
+        )}
+
+        {!loading && !error && config && activeSection === "activity" && (
+          <section className="panel activity-panel">
+            <div className="section-heading">
+              <div>
+                <h2>Activity</h2>
+                <p>On-chain spending information</p>
+              </div>
+              <span className="activity-count">Aggregate only</span>
             </div>
 
-            <span className="activity-count">Aggregate only</span>
-          </div>
-
-          <div className="activity-row">
-            <div className="activity-symbol">↗</div>
-
-            <div className="activity-description">
-              <strong>Total recorded spending</strong>
-              <small>Stored in the AGENTGUARD contract</small>
+            <div className="activity-list">
+              <div className="activity-row">
+                <div className="activity-symbol">↗</div>
+                <div className="activity-description">
+                  <strong>Total recorded spending</strong>
+                  <small>Stored in the AGENTGUARD contract</small>
+                </div>
+                <strong className="activity-amount">{formatXLM(config.total_spent)} XLM</strong>
+              </div>
             </div>
 
-            <strong className="activity-amount">
-              {loading
-                ? '—'
-                : `${formatXlm(config.total_spent)} XLM`}
-            </strong>
-          </div>
+            <p className="feedback-message">
+              The current contract stores cumulative spending, not individual
+              transaction records. A detailed transaction history is not
+              available yet.
+            </p>
 
-          <p>
-            The current contract stores cumulative spending, not individual
-            transaction records. A detailed transaction history is not
-            available yet.
-          </p>
-        </section>
+            <button className="secondary-button" onClick={loadAgentConfig}>
+              Refresh activity data
+            </button>
+          </section>
+        )}
 
         <footer>
           <span>AGENTGUARD © 2026</span>
@@ -514,5 +602,3 @@ function App() {
     </div>
   );
 }
-
-export default App;
